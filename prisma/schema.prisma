@@ -1,0 +1,146 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Usuario del sistema (dueños de locales)
+model Usuario {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  nombre    String
+  password  String   // hasheado con bcrypt
+  rol       String   @default("OWNER") // ADMIN, OWNER, STAFF
+  locales   Local[]
+  activo    Boolean  @default(true)
+
+  // Recuperación de contraseña
+  resetToken       String?   @unique
+  resetTokenExpiry DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([resetToken])
+}
+
+// Local/Negocio (ej: Patio Barefoot Lima)
+model Local {
+  id        String   @id @default(cuid())
+  nombre    String   // "Patio Barefoot Lima"
+  slug      String   @unique // "patio-barefoot-lima"
+
+  // Relación con usuario dueño
+  usuarioId String
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  // Configuración geográfica
+  timezone  String   @default("America/Lima") // Zona horaria
+  pais      String   @default("PE") // Código ISO del país
+  moneda    String   @default("PEN") // Código ISO de moneda
+
+  // Información del local
+  direccion String?
+  telefono  String?
+  email     String?
+
+  // Configuración de reservas (JSON flexible)
+  configuracion Json @default("{\"dias\": [1,2,3,4,5], \"horarioInicio\": \"16:00\", \"horarioFin\": \"18:00\", \"capacidadMaxima\": 12, \"duracionSlot\": 120}")
+  // Ejemplo config: { dias: [1,2,3,4,5], horarioInicio: "16:00", horarioFin: "18:00", capacidadMaxima: 12, duracionSlot: 120 }
+
+  // Relaciones
+  reservas    Reserva[]
+  listaEspera ListaEspera[]
+
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+  @@index([usuarioId])
+}
+
+// Reserva de un cliente
+model Reserva {
+  id        String   @id @default(cuid())
+
+  // Relación con local
+  localId   String
+  local     Local    @relation(fields: [localId], references: [id], onDelete: Cascade)
+
+  // Datos del cliente
+  nombre    String
+  email     String
+  telefono  String
+  personas  Int      @default(1) // Número de personas para la reserva
+
+  // Fecha y hora (guardada en UTC)
+  fecha     DateTime
+
+  // Estado de la reserva
+  estado    String   @default("CONFIRMADA") // CONFIRMADA, CANCELADA, COMPLETADA, NO_SHOW
+
+  // No-Show tracking
+  noShow    Boolean  @default(false)
+
+  // Notas adicionales
+  notas     String?
+
+  // Token para cancelación por el cliente (único)
+  tokenCancelacion String? @unique
+
+  // Recordatorios
+  recordatorioEnviado Boolean  @default(false)
+  recordatorioEnviadoAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([localId])
+  @@index([fecha])
+  @@index([estado])
+  @@index([tokenCancelacion])
+}
+
+// Lista de espera cuando no hay disponibilidad
+model ListaEspera {
+  id        String   @id @default(cuid())
+
+  // Relación con local
+  localId   String
+  local     Local    @relation(fields: [localId], references: [id], onDelete: Cascade)
+
+  // Datos del cliente
+  nombre    String
+  email     String
+  telefono  String
+  personas  Int      @default(1)
+
+  // Fecha deseada
+  fechaDeseada DateTime
+
+  // Estado
+  estado    String   @default("ESPERANDO") // ESPERANDO, NOTIFICADO, CONVERTIDO, EXPIRADO
+
+  // Notas
+  notas     String?
+
+  // Notificación
+  notificadoAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([localId])
+  @@index([fechaDeseada])
+  @@index([estado])
+}
